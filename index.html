@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Study Consistency Dashboard</title>
+<style>
+/* BRANDING */
+.branding {position: fixed; top: 0; left: 0; background: #222; color: #fff; padding: 5px 12px; font-size: 12px; font-weight: bold; z-index: 1000; border-bottom-right-radius: 8px; box-shadow: 2px 2px 5px rgba(0,0,0,0.2);}
+
+body{font-family:system-ui,sans-serif;background:#f7f7f7;color:#222;padding:40px 20px 20px 20px;display:flex;gap:20px}
+.left{flex:1}
+.right{width:340px;background:#fff;border:1px solid #ddd;padding:15px;display:block;position:relative;height: fit-content;}
+.hidden{display:none}
+
+.header{display:flex;justify-content:space-between;align-items:center}
+.clock{font-weight:600;font-size:18px}
+
+.controls{background:#fff;border:1px solid #ddd;padding:12px;display:grid;row-gap:16px}
+.row.stopwatch{display:flex;align-items:center;gap:12px}
+.row.target{display:flex;align-items:flex-end;gap:14px}
+.timer{font-size:26px;font-weight:700;min-width:130px}
+button{padding:6px 10px;cursor:pointer;font-size:13px}
+.small-btn{padding:4px 8px;font-size:12px}
+input,textarea,select{padding:6px;width:100%;margin-top:4px;font-family:inherit}
+
+/* STOPWATCH HISTORY */
+.sw-history{margin-top:10px;font-size:12px;border-top:1px dashed #ccc;padding-top:10px}
+.sw-header{display:flex; justify-content: space-between; align-items: center; margin-bottom: 5px;}
+.sw-history h4{margin:0;font-size:13px;color:#666}
+.sw-list{list-style:none;padding:0;margin:0;max-height: 120px; overflow-y: auto;}
+.sw-item{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #eee; cursor: pointer; transition: background 0.2s;}
+.sw-item:hover{background: #f0f0f0;}
+.sw-item strong {color: #007bff;}
+
+/* TABLE */
+table{border-collapse:collapse;margin-top:20px}
+th,td{width:34px;height:34px;border:1px solid #ddd;text-align:left;font-size:11px;cursor:pointer;vertical-align:top;padding:2px;position:relative}
+th{background:#eee;text-align:center;cursor:default}
+td.green{background:#9be79b} td.red{background:#f28b82} td.empty{background:#fff}
+td .dateNum{font-size:10px;opacity:.6} td .star{position:absolute;bottom:2px;right:4px;font-size:12px}
+
+/* TOOLTIP */
+#tooltip{position:fixed;background:#fff;border:1px solid #ccc;padding:6px 8px;font-size:12px;display:none;z-index:10;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+
+.stats{margin-top:20px; display: flex; flex-direction: column; gap: 10px;}
+.summary-card{background: #fff; border: 1px solid #ddd; padding: 12px; border-radius: 4px;}
+.summary-card h4{margin: 0 0 8px 0; font-size: 14px; border-bottom: 1px solid #eee; padding-bottom: 4px;}
+.summary-grid{display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;}
+
+/* EVENTS */
+.events{margin-top:25px;padding:15px;border-top:2px solid #000;position:relative}
+.events h2{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px 0}
+.add-event{font-size:20px;cursor:pointer}
+.event-form{position:absolute;top:30px;right:0;background:#fff;border:1px solid #ccc;padding:10px;display:none;z-index:5;width:220px}
+.event{margin-top:12px;padding:10px;background:#f1f1f1;position:relative}
+.event-name{font-weight:600}
+.event-countdown{font-size:20px;font-weight:700;margin-top:6px}
+.remove-event{position:absolute;top:4px;right:6px;cursor:pointer;font-size:14px;opacity:.6}
+.remove-event:hover{opacity:1}
+
+/* DATA MANAGEMENT SECTION */
+.data-mgmt {margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee;}
+.data-btns {display: flex; gap: 10px; margin-top: 8px;}
+
+/* RIGHT PANEL */
+.close-btn{position:absolute;top:8px;right:10px;cursor:pointer;font-size:18px;opacity:.6}
+.close-btn:hover{opacity:1}
+
+.section{margin-bottom:16px}
+.section h3{margin:0 0 8px 0}
+
+.target-item{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.target-text{flex:1; font-size: 14px;}
+.target-text.done{text-decoration:line-through;opacity:.6}
+.target-actions{display:flex;gap:4px; align-items: center;}
+.target-edit-input{flex:1;padding:4px;font-size:13px; border: 1px solid #999;}
+
+.target-input{display:flex;gap:6px;margin-top:6px}
+.target-input input{flex:1}
+
+.flash{animation:flashRed .3s ease-in-out 5}
+@keyframes flashRed{0%{background:#f7f7f7}50%{background:#ffb3b3}100%{background:#f7f7f7}}
+</style>
+</head>
+
+<body>
+
+<div class="branding">Made By Sujan</div>
+
+<div class="left">
+  <div class="header">
+    <h1>Study Consistency Tracker</h1>
+    <div class="clock" id="clock"></div>
+  </div>
+
+  <div class="controls">
+    <div class="row stopwatch">
+      <button id="startBtn">Start</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="stopBtn">Stop</button>
+      <div class="timer" id="timer">00:00:00</div>
+    </div>
+    <div class="sw-history">
+      <div class="sw-header">
+        <h4>Recent Sessions (Last 10)</h4>
+        <button id="clearHistoryBtn" class="small-btn" style="padding: 2px 5px;">Clear</button>
+      </div>
+      <div id="swHistoryList" class="sw-list"></div>
+    </div>
+    <div class="row target">
+      <label style="width:120px">Target Hours
+        <input type="number" id="targetHours" value="8" />
+      </label>
+      <button id="setTargetBtn" class="small-btn">Set</button>
+    </div>
+  </div>
+
+  <table id="heatmap"></table>
+  
+  <div class="stats">
+    <div class="summary-card">
+        <h4>🔥 Status</h4>
+        <div>Current Streak: <strong id="streak">0</strong> days</div>
+    </div>
+
+    <div class="summary-card">
+        <h4>📅 Last 7 Days Summary</h4>
+        <div class="summary-grid">
+            <div>Total Hours: <strong id="weeklyTotal">0.00</strong></div>
+            <div>Avg/Day: <strong id="weeklyAvg">0.00</strong></div>
+        </div>
+    </div>
+  </div>
+
+  <div class="events">
+    <h2>Major Events <span class="add-event" id="addEvent">＋</span></h2>
+    <div class="event-form" id="eventForm">
+      <label>Event Name<input type="text" id="eventName" /></label>
+      <label>Event Date<input type="date" id="eventDate" /></label>
+      <button id="saveEvent" class="small-btn">Add</button>
+    </div>
+    <div id="eventsList"></div>
+  </div>
+</div>
+
+<div class="right" id="rightPanel">
+  <div id="todayView">
+    <h3 id="todayTitle"></h3>
+    <div class="section">
+      <h3>Today's Targets</h3>
+      <div id="todayTargets"></div>
+      <div class="target-input">
+        <input type="text" id="todayTargetInput" placeholder="Add target..." />
+        <button id="addTodayTarget" class="small-btn">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="dateEditor" class="hidden">
+    <div class="close-btn" id="closeEditor">×</div>
+    <h3 id="editDate"></h3>
+    <div class="section">
+      <h3>Targets</h3>
+      <div id="dateTargets"></div>
+      <div class="target-input">
+        <input type="text" id="dateTargetInput" placeholder="Add target..." />
+        <button id="addDateTarget" class="small-btn">Add</button>
+      </div>
+    </div>
+    <div class="section">
+      <h3>Study Log</h3>
+      <label>Hours<input type="number" id="editHours" step="0.01" /></label>
+      <label>Notes<textarea id="editNote" rows="3"></textarea></label>
+      <label>Special<select id="taskType"><option value="">None</option><option value="upcoming">Upcoming ⭐</option><option value="completed">Completed ⭐</option></select></label>
+      <label>Special Name<textarea id="taskNote" rows="2"></textarea></label>
+    </div>
+    <button id="saveEntry">Save</button>
+  </div>
+
+  <div class="data-mgmt">
+    <h3>Data Management</h3>
+    <p style="font-size:11px; color:#666;">Backup your progress to a file.</p>
+    <div class="data-btns">
+        <button onclick="exportData()" class="small-btn">Backup Data</button>
+        <button onclick="document.getElementById('importFile').click()" class="small-btn">Restore</button>
+    </div>
+    <input type="file" id="importFile" style="display:none" onchange="importData(event)" accept=".json">
+  </div>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+/* CLOCK */
+setInterval(()=>clock.textContent=new Date().toLocaleTimeString(),1000);
+
+/* STOPWATCH */
+let swInterval=null, elapsedSeconds=0, running=false;
+let swHistory = JSON.parse(localStorage.getItem('swHistory') || '[]');
+
+const formatTime=s=>`${String(Math.floor(s/3600)).padStart(2,'0')}:${String(Math.floor((s%3600)/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+const updateTimer=()=>timer.textContent=formatTime(elapsedSeconds);
+
+function logFromHistory(durationStr) {
+    const parts = durationStr.split(':');
+    const hours = parseInt(parts[0]) + (parseInt(parts[1])/60) + (parseInt(parts[2])/3600);
+    openDate(todayKey());
+    editHours.value = hours.toFixed(2);
+}
+
+function renderSwHistory() {
+  swHistoryList.innerHTML = swHistory.map(item => `
+    <div class="sw-item" onclick="logFromHistory('${item.duration}')" title="Click to log to study hours">
+      <span>${item.timestamp}</span>
+      <strong>${item.duration}</strong>
+    </div>
+  `).join('');
+}
+
+function stopAndRecord() {
+  if(elapsedSeconds > 0) {
+    const record = {
+      duration: formatTime(elapsedSeconds),
+      timestamp: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+    };
+    swHistory.unshift(record);
+    if(swHistory.length > 10) swHistory.pop();
+    localStorage.setItem('swHistory', JSON.stringify(swHistory));
+    renderSwHistory();
+  }
+  running=false;
+  clearInterval(swInterval);
+  elapsedSeconds=0;
+  updateTimer();
+}
+
+clearHistoryBtn.onclick = () => {
+    if(confirm("Clear stopwatch history?")) {
+        swHistory = [];
+        localStorage.setItem('swHistory', JSON.stringify(swHistory));
+        renderSwHistory();
+    }
+};
+
+window.addEventListener('beforeunload', () => { if(elapsedSeconds > 0) stopAndRecord(); });
+
+startBtn.onclick=()=>{if(running)return;running=true;swInterval=setInterval(()=>{elapsedSeconds++;updateTimer();},1000)};
+pauseBtn.onclick=()=>{running=false;clearInterval(swInterval)};
+stopBtn.onclick=stopAndRecord;
+
+/* DATA MANAGEMENT FUNCTIONS */
+function exportData() {
+    const allData = {
+        studyData: JSON.parse(localStorage.getItem('studyData') || '{}'),
+        targets: JSON.parse(localStorage.getItem('targets') || '{}'),
+        dayTargets: JSON.parse(localStorage.getItem('dayTargets') || '{}'),
+        majorEvents: JSON.parse(localStorage.getItem('majorEvents') || '[]'),
+        swHistory: JSON.parse(localStorage.getItem('swHistory') || '[]')
+    };
+    const blob = new Blob([JSON.stringify(allData)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `study_backup_${new Date().toLocaleDateString()}.json`;
+    a.click();
+}
+
+function importData(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const imported = JSON.parse(e.target.result);
+        if(confirm("This will overwrite your current dashboard data. Proceed?")) {
+            Object.keys(imported).forEach(key => {
+                localStorage.setItem(key, JSON.stringify(imported[key]));
+            });
+            window.location.reload();
+        }
+    };
+    reader.readAsText(file);
+}
+
+/* DATA */
+const months=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const days=31;
+let data=JSON.parse(localStorage.getItem('studyData')||'{}');
+let targets=JSON.parse(localStorage.getItem('targets')||'{}');
+let dayTargets=JSON.parse(localStorage.getItem('dayTargets')||'{}');
+let events=JSON.parse(localStorage.getItem('majorEvents')||'[]');
+let activeKey=null,lastStreak=0;
+
+function todayKey(){const d=new Date();return `${months[d.getMonth()]}-${d.getDate()}`;}
+
+/* TABLE & STATS */
+function buildTable(){
+    heatmap.innerHTML='';
+    const h=document.createElement('tr');
+    h.innerHTML='<th></th>'+Array.from({length:days},(_,i)=>`<th>${i+1}</th>`).join('');
+    heatmap.appendChild(h);
+    
+    months.forEach(m=>{
+        const r=document.createElement('tr');
+        r.innerHTML=`<th>${m}</th>`;
+        for(let d=1;d<=days;d++){
+            const k=`${m}-${d}`;
+            const c=document.createElement('td');
+            c.innerHTML=`<div class='dateNum'>${d}</div>`;
+            const e=data[k];
+            if(e&&e.hours!==undefined){
+                const t=targets[k]??Object.values(targets).slice(-1)[0]??8;
+                if(!e.taskType){c.classList.add(e.hours>=t?'green':'red')}
+            }else c.classList.add('empty');
+            if(e?.taskType)c.innerHTML+=`<div class='star'>⭐</div>`;
+            c.onmouseenter=ev=>{if(e?.hours!==undefined){tooltip.innerHTML=`Hours: ${e.hours}`;tooltip.style.display='block';tooltip.style.left=ev.pageX+10+'px';tooltip.style.top=ev.pageY+10+'px'}};
+            c.onmouseleave=()=>tooltip.style.display='none';
+            c.onclick=()=>openDate(k);
+            r.appendChild(c)
+        }
+        heatmap.appendChild(r)
+    });
+    updateStats();
+}
+
+function updateStats() {
+    const ks=Object.keys(data);
+    let s=0;
+    // Simple streak check backwards from today
+    let checkDate = new Date();
+    while(true) {
+        let k = `${months[checkDate.getMonth()]}-${checkDate.getDate()}`;
+        let e = data[k];
+        let t = targets[k] ?? Object.values(targets).slice(-1)[0] ?? 8;
+        if(e?.hours >= t) {
+            s++;
+            checkDate.setDate(checkDate.getDate() - 1);
+        } else break;
+    }
+    
+    streak.textContent=s;
+    if(lastStreak>0 && s<lastStreak){
+        document.body.classList.add('flash');
+        setTimeout(()=>document.body.classList.remove('flash'),1500);
+    }
+    lastStreak=s;
+
+    let total = 0;
+    const today = new Date();
+    for(let i=0; i<7; i++) {
+        const d = new Date();
+        d.setDate(today.getDate() - i);
+        const key = `${months[d.getMonth()]}-${d.getDate()}`;
+        if(data[key] && data[key].hours) total += data[key].hours;
+    }
+    weeklyTotal.textContent = total.toFixed(2);
+    weeklyAvg.textContent = (total / 7).toFixed(2);
+}
+
+/* RIGHT PANEL */
+function showToday(){dateEditor.classList.add('hidden');todayView.classList.remove('hidden');renderTodayTargets();todayTitle.textContent=`Today • ${new Date().toDateString()}`}
+function openDate(k){activeKey=k;todayView.classList.add('hidden');dateEditor.classList.remove('hidden');editDate.textContent=k;editHours.value=data[k]?.hours??'';editNote.value=data[k]?.note??'';taskType.value=data[k]?.taskType??'';taskNote.value=data[k]?.taskNote??'';renderDateTargets(k)}
+closeEditor.onclick=showToday;
+
+/* TARGETS */
+function renderTargets(container,key){container.innerHTML='';(dayTargets[key]||[]).forEach((t,i)=>{const d=document.createElement('div');d.className='target-item';
+d.innerHTML=`<span class='target-text ${t.done?'done':''}'>${t.text}</span>
+<div class='target-actions'><input type='checkbox' ${t.done?'checked':''} />
+<button class='small-btn edit-btn'>✎</button><button class='small-btn del-btn'>✕</button></div>`;
+const chk = d.querySelector('input[type="checkbox"]');
+const editBtn = d.querySelector('.edit-btn');
+const delBtn = d.querySelector('.del-btn');
+chk.onchange=e=>{t.done=e.target.checked;saveTargets();renderTargets(container,key)};
+editBtn.onclick=()=>{
+    const isEditing = d.querySelector('.target-edit-input');
+    if(!isEditing){
+        const span = d.querySelector('.target-text');
+        const input = document.createElement('input');
+        input.type = 'text'; input.className = 'target-edit-input'; input.value = t.text;
+        span.replaceWith(input); editBtn.textContent = 'OK'; input.focus();
+        input.onkeydown = (e) => { if(e.key === 'Enter') editBtn.click(); };
+    } else {
+        t.text = isEditing.value.trim() || t.text;
+        saveTargets(); renderTargets(container,key);
+    }
+};
+delBtn.onclick=()=>{dayTargets[key].splice(i,1);saveTargets();renderTargets(container,key)};
+container.appendChild(d)})}
+
+function saveTargets(){localStorage.setItem('dayTargets',JSON.stringify(dayTargets))}
+function renderTodayTargets(){renderTargets(todayTargets,todayKey())}
+function renderDateTargets(k){renderTargets(dateTargets,k)}
+
+addTodayTarget.onclick=()=>{const v=todayTargetInput.value.trim();if(!v)return;dayTargets[todayKey()]=dayTargets[todayKey()]||[];dayTargets[todayKey()].push({text:v,done:false});todayTargetInput.value='';saveTargets();renderTodayTargets()}
+addDateTarget.onclick=()=>{const v=dateTargetInput.value.trim();if(!v)return;dayTargets[activeKey]=dayTargets[activeKey]||[];dayTargets[activeKey].push({text:v,done:false});dateTargetInput.value='';saveTargets();renderDateTargets(activeKey)}
+
+/* SAVE ENTRY */
+saveEntry.onclick=()=>{data[activeKey]={hours:editHours.value===''?undefined:Number(editHours.value),note:editNote.value,taskType:taskType.value,taskNote:taskNote.value};localStorage.setItem('studyData',JSON.stringify(data));buildTable()}
+
+/* EVENTS */
+function renderEvents(){eventsList.innerHTML='';events.forEach((e,i)=>{const d=document.createElement('div');d.className='event';
+d.innerHTML=`<div class='remove-event'>×</div><div class='event-name'>${e.name}</div><div class='event-countdown' id='ec${i}'></div>`;
+d.querySelector('.remove-event').onclick=()=>{events.splice(i,1);localStorage.setItem('majorEvents',JSON.stringify(events));renderEvents()};
+eventsList.appendChild(d);startCountdown(e,i)})}
+
+function startCountdown(e,i){function tick(){const diff=new Date(e.date)-new Date();const el=document.getElementById('ec'+i);if(!el)return;
+if(diff<=0){el.textContent='Passed';return}
+const d=Math.floor(diff/86400000),h=Math.floor(diff%86400000/3600000),m=Math.floor(diff%3600000/60000),s=Math.floor(diff%60000/1000);
+el.textContent=`${d}d ${h}h ${m}m ${s}s`}tick();setInterval(tick,1000)}
+
+addEvent.onclick=()=>eventForm.style.display=eventForm.style.display==='block'?'none':'block';
+saveEvent.onclick=()=>{if(!eventName.value||!eventDate.value)return;events.push({name:eventName.value,date:eventDate.value});
+localStorage.setItem('majorEvents',JSON.stringify(events));eventName.value='';eventDate.value='';eventForm.style.display='none';renderEvents()}
+
+renderSwHistory(); renderEvents(); buildTable(); showToday();
+</script>
+</body>
+</html>
